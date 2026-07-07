@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Node.js Top-Down Tank Game</title>
+    <style>
+        body {
+            margin: 0;
+            background: #222;
+            color: white;
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+        canvas {
+            border: 4px solid #444;
+            background: #333;
+        }
+        #scoreboard {
+            margin-top: 10px;
+            font-size: 18px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Tank Mayhem</h1>
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    <div id="scoreboard">Score: 0</div>
+
+    <!-- Load Socket.io client library provided automatically by the server -->
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreBoard = document.getElementById('scoreboard');
+
+        let myId = null;
+        const keys = { up: false, down: false, left: false, right: false };
+
+        socket.on('init', (id) => {
+            myId = id;
+        });
+
+        // Track Keyboard Controls
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowUp' || e.key === 'w') keys.up = true;
+            if (e.key === 'ArrowDown' || e.key === 's') keys.down = true;
+            if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd') keys.right = true;
+            
+            if (e.key === ' ') { // Spacebar to shoot
+                socket.emit('shoot');
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowUp' || e.key === 'w') keys.up = false;
+            if (e.key === 'ArrowDown' || e.key === 's') keys.down = false;
+            if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
+        });
+
+        // Send movement updates to server continually
+        setInterval(() => {
+            socket.emit('playerInput', keys);
+        }, 1000 / 60);
+
+        // Receive and Render Game State
+        socket.on('gameState', (state) => {
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Bullets
+            state.bullets.forEach(bullet => {
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(bullet.x, bullet.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Draw Tanks
+            for (let id in state.players) {
+                const player = state.players[id];
+
+                // Update local scoreboard
+                if (id === myId) {
+                    scoreBoard.innerText = `Your Score: ${player.score}`;
+                }
+
+                ctx.save();
+                ctx.translate(player.x, player.y);
+                ctx.rotate(player.angle);
+
+                // Tank Body (Base rectangle)
+                ctx.fillStyle = player.color;
+                ctx.fillRect(-15, -15, 30, 30);
+
+                // Tank Treads
+                ctx.fillStyle = '#111';
+                ctx.fillRect(-18, -18, 36, 6);
+                ctx.fillRect(-18, 12, 36, 6);
+
+                // Tank Turret (Gun barrel pointing right)
+                ctx.fillStyle = '#222';
+                ctx.fillRect(0, -4, 22, 8);
+                ctx.beginPath();
+                ctx.arc(0, 0, 8, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+        });
+    </script>
+</body>
+</html>
